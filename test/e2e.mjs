@@ -1,19 +1,25 @@
-// End-to-end test: loads the built extension into Chromium, enables the demo
-// site, plays scenarios and checks alerts.  Usage: npm run build && npm run e2e
+// End-to-end test: builds the extension into dist-e2e (pointing "Get help from
+// Tsinat" at a fake cases server in the demo server), loads it into Chromium,
+// enables the demo site, plays scenarios and checks alerts and reporting.
+// Usage: npm run e2e
 import { chromium } from "playwright";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 if (existsSync(".env")) process.loadEnvFile(".env"); // optional GEMINI_API_KEY for the live check
 
-const dist = path.resolve("dist");
+const dist = path.resolve("dist-e2e");
 const shots = path.resolve("test/screenshots");
 mkdirSync(shots, { recursive: true });
 const PORT = 8799;
 
-const server = spawn(process.execPath, ["scripts/serve-demo.mjs"], { env: { ...process.env, PORT: String(PORT) }, stdio: "pipe" });
+execFileSync(process.execPath, ["scripts/build.mjs"], {
+  stdio: "inherit",
+  env: { ...process.env, SAFEHER_OUT: "dist-e2e", SAFEHER_SUPABASE_URL: `http://localhost:${PORT}`, SAFEHER_SUPABASE_ANON_KEY: "test-anon-key" },
+});
+const server = spawn(process.execPath, ["scripts/serve-demo.mjs"], { env: { ...process.env, PORT: String(PORT), FAKE_CASES: "1" }, stdio: "pipe" });
 await new Promise((r) => server.stdout.once("data", r));
 
 const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(tmpdir(), "safeher-")), {
@@ -60,8 +66,37 @@ try {
   await page.locator("safeher-chip").last().locator("button").click();
   const panelText = await page.evaluate(() => document.querySelector("safeher-root").shadowRoot.getElementById("panel").innerText);
   check(/High concern/i.test(panelText) && /Things you could do/i.test(panelText), "detail panel shows level and suggestions");
-  check(/won't reply, block or report/.test(panelText), "panel states SafeHer never acts on the user's behalf");
+  check(/never replies, blocks or reports on its own/.test(panelText), "panel states SafeHer never acts on its own");
+  check(!/Report on/.test(panelText) && /Report & get help/.test(panelText), "demo chat: no platform reporting, help page offered");
   await page.screenshot({ path: `${shots}/demo-panel.png` });
+
+  // ---- Report & get help page ----
+  const [help] = await Promise.all([ctx.waitForEvent("page"), page.locator("safeher-root [data-act=help]").click()]);
+  await help.waitForSelector("#incidentCard:not([hidden])");
+  check((await help.textContent("#msgText")).includes("photos of you"), "help page shows the flagged message");
+  check((await help.inputValue("#sender")) === "Dawit (new account)", "sender captured from the chat");
+  check((await help.inputValue("#platform")) === "" && !(await help.$('#platform option[value="demo"]')), "demo chat isn't offered as a platform");
+  await help.selectOption("#platform", "whatsapp");
+  check(/Report/.test(await help.textContent("#planBox")) && /last 5 messages/.test(await help.textContent("#planBox")), "WhatsApp steps shown when chosen");
+  check(!(await help.isHidden("#imagesCard")) && /StopNCII/.test(await help.textContent("#imagesCard")), "sextortion: image removal services offered");
+  check(/7711/.test(await help.textContent("#directory")) && /Gandhi Memorial/.test(await help.textContent("#directory")), "Ethiopian help directory shown");
+  check(/958\/2016/.test(await help.textContent("#lawsCard")), "laws explained");
+  await help.click("#sendCase");
+  check(/agree/.test(await help.textContent("#caseStatus")), "case not sent without consent");
+  await help.selectOption("#contactMethod", "telegram");
+  await help.fill("#contactValue", "@safe_contact");
+  await help.selectOption("#language", "Afaan Oromo");
+  await help.uncheck("#incLink");
+  await help.check("#consent");
+  await help.screenshot({ path: `${shots}/help-page.png`, fullPage: true });
+  await help.click("#sendCase");
+  await help.waitForSelector(".success", { timeout: 8000 });
+  const ref = (await help.textContent(".success b")).trim();
+  const got = await (await fetch(`http://localhost:${PORT}/__cases`)).json();
+  check(/^TS-[A-Z2-9]{8}$/.test(ref) && got.length === 1 && got[0].reference === ref, `case delivered to Tsinat with reference ${ref}`);
+  check(got[0].contact_value === "@safe_contact" && got[0].preferred_language === "Afaan Oromo" && got[0].site_url === null
+    && got[0].sender === "Dawit (new account)" && got[0].categories.includes("sextortion"), "case holds exactly what the user chose to share");
+  await help.close();
 
   // ---- Scenario: friendly chat must produce no alerts ----
   await page.goto(`http://localhost:${PORT}/?scenario=friends`);
@@ -97,6 +132,7 @@ try {
   await popup.waitForSelector(".verdict");
   const verdict = await popup.textContent("#result");
   check(/High concern/.test(verdict) && /sextortion/i.test(verdict), "manual scan: sextortion = high concern");
+  check(await popup.isVisible("#reportHelp"), "manual scan offers Report & get help");
   await popup.screenshot({ path: `${shots}/popup-high.png` });
   await popup.fill("#msg", "Happy birthday!! Hope you have an amazing day");
   await popup.click("#analyze");
@@ -141,6 +177,19 @@ try {
   await page.waitForTimeout(500);
   const ev = await options.evaluate(() => chrome.storage.local.get("evidence"));
   check(ev.evidence?.length === 1 && ev.evidence[0].text.includes("ፎቶሽን"), "evidence saved only on click, stored locally");
+  check(/^[0-9a-f]{64}$/.test(ev.evidence[0].fingerprint ?? ""), "evidence has a SHA-256 fingerprint");
+  await page.evaluate(() => document.querySelector("safeher-root").shadowRoot.querySelector('[data-act="save"]')?.click());
+
+  // ---- Automatic evidence for high-concern messages ----
+  await options.evaluate(() => chrome.storage.local.set({ autoEvidence: true, evidence: [] }));
+  await page.goto(`http://localhost:${PORT}/?scenario=stalker`);
+  let ev2 = [];
+  for (let t = Date.now(); Date.now() - t < 20000 && ev2.length < 2; await page.waitForTimeout(300)) {
+    ev2 = (await options.evaluate(() => chrome.storage.local.get("evidence"))).evidence ?? [];
+  }
+  check(ev2.length >= 2 && ev2.every((e) => e.savedBy === "auto" && e.level === "high" && e.sender === "Dawit (new account)"),
+    `high-concern messages saved automatically with sender (${ev2.length} saved)`);
+  await options.evaluate(() => chrome.storage.local.set({ autoEvidence: false }));
 
   // ---- Turning the site off removes detection ----
   await options.evaluate(() => chrome.runtime.sendMessage({ type: "safeher:setSite", siteId: "demo", enabled: false }));

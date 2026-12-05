@@ -1,0 +1,32 @@
+.quick-exit { position: fixed; top: 12px; right: 12px; z-index: 10; background: #2a1640; color: #fff; border: 0;
+  border-radius: 10px; padding: 8px 14px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+.quick-exit:hover { background: #000; }
+h3 { margin: 16px 0 6px; font-size: 14px; color: var(--plum-dark); }
+blockquote { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--high); background: #fdf6f8; white-space: pre-wrap; border-radius: 0 8px 8px 0; }
+.verdict-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.level { color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.level.high { background: var(--high); } .level.concerning { background: var(--concern); } .level.none { background: var(--ok); }
+.facts { margin-top: 6px; }
+.steps { padding-left: 20px; margin: 10px 0; } .steps li { margin-bottom: 4px; }
+.reason { background: var(--plum-soft); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
+.cards { display: grid; gap: 10px; margin-top: 10px; }
+.org { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.org .am { color: var(--muted); font-size: 13px; }
+.org p { margin: 4px 0; }
+.contacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.contact { display: inline-flex; gap: 6px; align-items: center; background: #f7f5f9; border-radius: 8px; padding: 4px 10px; font-size: 13px; color: var(--ink); text-decoration: none; }
+a.contact:hover { background: var(--plum-soft); }
+.contact b { color: var(--plum-dark); }
+.emergency { background: #fdecef; color: #7d1430; border-radius: 12px; padding: 10px 12px; font-weight: 600; }
+.emergency a { color: inherit; }
+.images { border-color: #f2c4d2; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0 0; padding: 10px 12px; }
+legend { font-weight: 700; color: var(--plum-dark); padding: 0 4px; }
+.consent { margin-top: 12px; font-weight: 600; }
+.success { background: #e3f3eb; color: #1d5c41; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.success b { font-size: 16px; letter-spacing: .05em; }
+@media print {
+  .quick-exit, .row, #platformCard, #imagesCard, #tsinatCard, #directory, #lawsCard, .hero p { display: none !important; }
+  .hero { background: none; color: #000; padding: 0; }
+}
+a.secondary { text-decoration: none; display: inline-block; }

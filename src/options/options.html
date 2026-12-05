@@ -21,9 +21,9 @@
       <ul class="checks">
         <li><b>No passwords.</b> SafeHer never asks for your social media logins.</li>
         <li><b>You choose the sites.</b> SafeHer can only read pages you switch on, and you can switch them off at any time.</li>
-        <li><b>Nothing stored by default.</b> Messages are analysed and forgotten. Evidence is saved only when you click "Save as evidence", and stays on this device.</li>
+        <li><b>Nothing stored by default.</b> Messages are analysed and forgotten. Evidence is saved only if you switch the evidence locker on, and stays on this device.</li>
         <li><b>On-device first.</b> The default engine runs entirely in your browser. AI analysis is optional, and we tell you exactly what it sends.</li>
-        <li><b>You decide.</b> SafeHer informs you. It never replies, blocks or reports anyone for you.</li>
+        <li><b>You decide.</b> SafeHer never replies, blocks or reports on its own. When you press <i>Report</i>, it opens the platform's report menu and you choose and submit. A case is sent to Tsinat only if you fill in the form and agree.</li>
       </ul>
     </section>
 
@@ -76,8 +76,9 @@
 
     <section class="card">
       <h2>Evidence locker</h2>
-      <label class="inline"><input type="checkbox" id="evidenceEnabled"> Show a "Save as evidence" button on alerts</label>
-      <p class="small">Saved items stay on this device only. Each one records the message, site, page address and time. Export a copy before you clear browser data.</p>
+      <label class="inline"><input type="checkbox" id="evidenceEnabled"> Turn on the evidence locker (adds "Save as evidence" to alerts, and saves a copy before you report)</label>
+      <label class="inline"><input type="checkbox" id="autoEvidence"> Also save high-concern messages automatically</label>
+      <p class="small">Saved items stay on this device only. Each one records the message, the account that sent it (when SafeHer can see it), site, page address, time, and a fingerprint that shows whether the record was changed later. Export a copy before you clear browser data.</p>
       <div id="evidence"></div>
       <div class="row">
         <button id="exportEv" class="secondary">Export (JSON)</button>
@@ -88,7 +89,8 @@
 
     <section class="card help">
       <h2>If you are in danger</h2>
-      <p>If you are in immediate danger, contact your local emergency services. Consider talking to someone you trust, or a local organisation that supports survivors of gender-based violence. SafeHer is an awareness tool and can make mistakes. Trust your own judgement.</p>
+      <p>If you are in immediate danger in Ethiopia, call the police on <b>991</b>. For free legal help, call EWLA on <b>7711</b> (toll-free, Amharic, Afaan Oromo and Tigrinya). SafeHer is an awareness tool and can make mistakes. Trust your own judgement.</p>
+      <div class="row"><button id="openHelp" class="secondary">Help in Ethiopia: organisations, one-stop centres and the law</button></div>
     </section>
     <p class="small foot">SafeHer by Tsinat · <span id="version"></span></p>
   </main>

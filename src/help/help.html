@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeHer · Report &amp; get help</title>
+  <link rel="stylesheet" href="../ui.css">
+  <link rel="stylesheet" href="../options/options.css">
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <button id="quickExit" class="quick-exit" title="Leave this page immediately (Esc twice)">Quick exit ✕</button>
+  <main>
+    <header class="hero">
+      <img src="../icons/icon128.png" alt="">
+      <div>
+        <h1 id="title">Report &amp; get help</h1>
+        <p>You are not alone, and this is not your fault. Choose what feels right. Nothing is sent or reported unless you press the button.</p>
+      </div>
+    </header>
+
+    <!-- The flagged message -->
+    <section class="card" id="incidentCard" hidden>
+      <h2>The message</h2>
+      <div class="verdict-line" id="verdict"></div>
+      <blockquote id="msgText"></blockquote>
+      <div class="facts">
+        <label class="label" for="sender">Account that sent it <span class="small">(username or profile link, if you know it)</span></label>
+        <input type="text" id="sender" autocomplete="off" spellcheck="false" placeholder="e.g. @username">
+        <p class="small" id="facts"></p>
+      </div>
+      <div class="row">
+        <button id="saveEv" class="secondary">Save as evidence</button>
+        <button id="printOne" class="secondary">Print / save as PDF</button>
+        <button id="copyReport" class="secondary">Copy report text</button>
+      </div>
+      <p class="small" id="evStatus" aria-live="polite"></p>
+    </section>
+
+    <!-- Report to the platform -->
+    <section class="card" id="platformCard" hidden>
+      <h2>1. Report to the platform</h2>
+      <label class="label" for="platform">Where did you receive it?</label>
+      <select id="platform"></select>
+      <div id="planBox"></div>
+    </section>
+
+    <!-- Intimate images -->
+    <section class="card images" id="imagesCard" hidden>
+      <h2 id="imagesTitle">Get intimate images removed</h2>
+      <p>If someone has shared, or is threatening to share, intimate photos or videos of you, these free services can stop them being posted on Facebook, Instagram, TikTok, Reddit and other platforms, all at once. <b>Your images never leave your device.</b></p>
+      <div id="imageList" class="cards"></div>
+      <p class="small">Do not pay or send more images. Complying rarely stops the demands.</p>
+    </section>
+
+    <!-- Tsinat support -->
+    <section class="card" id="tsinatCard" hidden>
+      <h2>2. Get help from Tsinat</h2>
+      <p>Send this case to the Tsinat support team. They can review it, help you report it through channels that reach the platforms faster, and connect you with legal or psychosocial support if you want it.</p>
+      <div id="tsinatNotReady" class="warn" hidden></div>
+      <form id="caseForm">
+        <fieldset>
+          <legend>What will be sent</legend>
+          <label class="inline"><input type="checkbox" id="incMessage" checked> The message text</label>
+          <label class="inline"><input type="checkbox" id="incLink" checked> The page link</label>
+          <p class="small">Also sent: the platform, the account name above (if you filled it in), what SafeHer detected, and the time. Nothing else from your browser or accounts.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Can Tsinat contact you?</legend>
+          <select id="contactMethod">
+            <option value="none">Don't contact me. Just record the case.</option>
+            <option value="phone">Phone call or SMS</option>
+            <option value="telegram">Telegram</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="email">Email</option>
+          </select>
+          <div id="contactBox" hidden>
+            <label class="label" for="contactValue">Your number, username or email</label>
+            <input type="text" id="contactValue" autocomplete="off">
+            <label class="inline"><input type="checkbox" id="safeToCall"> It's safe to call me or leave a message</label>
+            <label class="label" for="bestTime">Best or safest time to contact you <span class="small">(optional)</span></label>
+            <input type="text" id="bestTime" placeholder="e.g. weekdays 10:00–12:00">
+          </div>
+          <label class="label" for="language">Language you prefer</label>
+          <select id="language">
+            <option>Amharic</option><option>Afaan Oromo</option><option>Tigrinya</option><option>Somali</option><option>English</option><option>Other</option>
+          </select>
+          <label class="label" for="note">Anything else you want them to know <span class="small">(optional)</span></label>
+          <textarea id="note" rows="3"></textarea>
+        </fieldset>
+        <label class="inline consent"><input type="checkbox" id="consent"> I agree to send this information to the Tsinat support team so they can help me.</label>
+        <div class="row"><button type="submit" id="sendCase" class="primary">Send to Tsinat</button></div>
+        <p id="caseStatus" class="small" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <!-- Ethiopian help directory -->
+    <section class="card" id="directory">
+      <h2>Help in Ethiopia</h2>
+      <div class="emergency" id="emergency"></div>
+      <div id="orgs" class="cards"></div>
+      <h3 id="oscTitle"></h3>
+      <p id="oscWhat"></p>
+      <ul id="oscPlaces"></ul>
+      <p class="small" id="oscNote"></p>
+      <h3>Reporting to the police</h3>
+      <ol id="policeSteps"></ol>
+      <p class="small" id="checked"></p>
+    </section>
+
+    <section class="card" id="lawsCard">
+      <h2>What the law says</h2>
+      <div id="laws"></div>
+      <p class="small" id="legalNote"></p>
+    </section>
+
+    <p class="small foot">SafeHer by Tsinat</p>
+  </main>
+  <script src="help.js"></script>
+</body>
+</html>
