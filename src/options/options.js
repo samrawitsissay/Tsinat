@@ -34,7 +34,11 @@ async function init() {
 
   // ---- Evidence ----
   $("evidenceEnabled").checked = s.evidenceEnabled;
-  $("evidenceEnabled").onchange = (e) => saveSettings({ evidenceEnabled: e.target.checked });
+  $("evidenceEnabled").onchange = (e) => { saveSettings({ evidenceEnabled: e.target.checked }); $("autoEvidence").disabled = !e.target.checked; };
+  $("autoEvidence").checked = s.autoEvidence;
+  $("autoEvidence").disabled = !s.evidenceEnabled;
+  $("autoEvidence").onchange = (e) => saveSettings({ autoEvidence: e.target.checked });
+  $("openHelp").onclick = () => chrome.runtime.sendMessage({ type: "safeher:openHelp" });
   $("exportEv").onclick = exportEvidence;
   $("printEv").onclick = printEvidence;
   $("clearEv").onclick = async () => {
@@ -110,7 +114,7 @@ async function renderEvidence() {
   if (!items.length) { box.innerHTML = `<p class="small">No saved evidence.</p>`; return; }
   box.innerHTML = items.map((e) => `
     <div class="ev">
-      <div class="meta"><span>${esc(new Date(e.savedAt).toLocaleString())} · ${esc(e.site)} · <b>${esc(e.level)}</b> · ${esc((e.categories || []).join(", "))}</span>
+      <div class="meta"><span>${esc(new Date(e.savedAt).toLocaleString())} · ${esc(e.site)}${e.sender ? ` · from <b>${esc(e.sender)}</b>` : ""} · <b>${esc(e.level)}</b> · ${esc((e.categories || []).join(", "))}${e.savedBy === "auto" ? " · saved automatically" : ""}</span>
         <button class="del" data-id="${esc(e.id)}">Delete</button></div>
       <blockquote>${esc(e.text)}</blockquote>
       <div class="small">${esc(e.url)}</div>
@@ -129,9 +133,11 @@ async function exportEvidence() {
 async function printEvidence() {
   const items = await getEvidence();
   const w = window.open("", "_blank");
-  w.document.write(`<title>SafeHer evidence</title><style>body{font:14px system-ui;margin:30px}div{border-bottom:1px solid #ccc;padding:10px 0}q{display:block;margin:6px 0;white-space:pre-wrap}</style>
-    <h1>SafeHer evidence log</h1><p>Exported ${esc(new Date().toLocaleString())}. ${items.length} item(s).</p>` +
-    items.map((e) => `<div><b>${esc(new Date(e.savedAt).toLocaleString())}</b> · ${esc(e.site)} · ${esc(e.level)} · ${esc((e.categories || []).join(", "))}<q>${esc(e.text)}</q><small>${esc(e.url)}</small><br><small>${esc(e.explanation)}</small></div>`).join(""));
+  w.document.write(`<title>SafeHer evidence</title><style>body{font:14px system-ui;margin:30px}div{border-bottom:1px solid #ccc;padding:10px 0}q{display:block;margin:6px 0;white-space:pre-wrap}code{font-size:10px;word-break:break-all;color:#555}</style>
+    <h1>SafeHer evidence log</h1><p>Exported ${esc(new Date().toLocaleString())}. ${items.length} item(s). Each record was saved on the owner's own device at the time shown. The fingerprint (SHA-256) can be recomputed from the exported JSON to show the record was not changed after saving.</p>` +
+    items.map((e) => `<div><b>Saved ${esc(new Date(e.savedAt).toLocaleString())}</b> · ${esc(e.site)} · ${esc(e.level)} · ${esc((e.categories || []).join(", "))}
+      ${e.sender ? `<br>Sent by: <b>${esc(e.sender)}</b>` : ""}<q>${esc(e.text)}</q><small>${esc(e.url)}</small><br><small>${esc(e.explanation)}</small>
+      ${e.fingerprint ? `<br><code>Fingerprint: ${esc(e.fingerprint)}</code>` : ""}</div>`).join(""));
   w.document.close();
   w.print();
 }

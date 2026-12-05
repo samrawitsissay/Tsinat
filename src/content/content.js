@@ -1,11 +1,14 @@
 // SafeHer content script. Injected only on sites the user enabled.
 // Watches for incoming messages, sends their text to the SafeHer service
-// worker for analysis, and shows alerts. It never replies, blocks or reports
-// anything, and it never changes the message itself (covering a message is
-// a reversible visual effect only).
+// worker for analysis, and shows alerts. It never replies or blocks, and it
+// never changes the message itself (covering a message is a reversible visual
+// effect only). Reporting happens only when the user presses "Report": SafeHer
+// then opens the platform's own report menu, and the user submits.
 
 import { siteForHost } from "../lib/sites.js";
 import { CATEGORIES, LEVELS } from "../lib/categories.js";
+import { reportPlan, PLATFORMS } from "../lib/reporting.js";
+import { runRoutes, highlight } from "./reporter.js";
 
 function main() {
   if (window.__safeher) return; // already running in this tab
@@ -18,7 +21,8 @@ function main() {
     observer: null,
     timer: null,
     badgeKey: null,           // last badge sent, to avoid repeats
-    settings: { minLevel: "concerning", coverHigh: true, evidenceEnabled: false },
+    settings: { minLevel: "concerning", coverHigh: true, evidenceEnabled: false, autoEvidence: false },
+    autoSaved: new WeakSet(), // messages already auto-saved as evidence
   };
   window.__safeher = state;
 
@@ -61,6 +65,38 @@ return !el.querySelector(site.message);
   }
 
   const textOf = (el) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+
+  // Who sent a message, best effort (see `sender` in lib/sites.js).
+  function senderOf(el) {
+    const rule = site.sender;
+    if (!rule) return null;
+    try {
+      let node = null;
+      if (rule.page) node = document.querySelector(rule.page);
+      else {
+        const box = el.closest(rule.closest);
+        if (box && rule.attr) return box.getAttribute(rule.attr) || null;
+        node = box && rule.find ? box.querySelector(rule.find) : null;
+      }
+      const name = node ? textOf(node) : "";
+      return name ? name.slice(0, 200) : null;
+    } catch { return null; }
+  }
+
+  // Everything known about one flagged message, for evidence and reports.
+  function incidentFor(el, result) {
+    return {
+      text: textOf(el), sender: senderOf(el), site: site.name, siteId: site.id, url: location.href,
+      level: result.level, categories: result.categories.map((c) => c.id),
+      categoryLabels: result.categories.map((c) => c.label), explanation: result.explanation,
+      detectedAt: new Date().toISOString(),
+    };
+  }
+
+  function evidenceItem(inc, how) {
+    return { site: inc.site, url: inc.url, text: inc.text, sender: inc.sender, level: inc.level,
+             categories: inc.categoryLabels, explanation: inc.explanation, detectedAt: inc.detectedAt, savedBy: how };
+  }
 
   async function scan() {
     const els = messageElements();
@@ -126,6 +162,11 @@ return !el.querySelector(site.message);
     state.alerts.set(el, { result, chip });
     updateBadge();
     if (result.level === "high") showToast(result);
+    if (result.level === "high" && state.settings.evidenceEnabled && state.settings.autoEvidence && !state.autoSaved.has(el)) {
+      state.autoSaved.add(el);
+      chrome.runtime.sendMessage({ type: "safeher:saveEvidence", item: evidenceItem(incidentFor(el, result), "auto") })
+        .then((r) => log("auto-saved as evidence", r)).catch(() => {});
+    }
   }
 
   function unmark(el) {
@@ -176,19 +217,24 @@ return !el.querySelector(site.message);
   let toastTimer;
   function showToast(result) {
     const cats = result.categories.map((c) => c.label).slice(0, 2).join(", ");
-    toast.innerHTML = `<div class="toast-body"><b>SafeHer noticed a message that may be harmful</b><span>${escapeHtml(cats || "High concern")}</span></div><button class="x" aria-label="Dismiss">✕</button>`;
+    showStatus("SafeHer noticed a message that may be harmful", cats || "High concern", 8000);
+  }
+
+  function showStatus(title, body, ms = 8000) {
+    toast.innerHTML = `<div class="toast-body"><b>${escapeHtml(title)}</b><span>${escapeHtml(body)}</span></div><button class="x" aria-label="Dismiss">✕</button>`;
     toast.hidden = false;
     toast.querySelector(".x").onclick = () => (toast.hidden = true);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast.hidden = true), 8000);
+    if (ms) toastTimer = setTimeout(() => (toast.hidden = true), ms);
   }
 
   // ---------------------------------------------------------------------
   // Detail panel
   // ---------------------------------------------------------------------
 
-  function openPanel(el, result) {
+  function openPanel(el, result, opts = {}) {
     const lvl = LEVELS[result.level];
+    const plan = reportPlan(site.id, result.categories.map((c) => c.id));
     const covered = el.dataset.safeherCovered === "1";
     const engine = result.engine === "ai" ? `Analysed by AI (${result.provider === "claude" ? "Claude" : "Gemini"}, ${result.model})` : "Analysed on this device. Nothing was sent online.";
     panel.innerHTML = `
@@ -203,7 +249,16 @@ return !el.querySelector(site.message);
         <h3>Why this was flagged</h3>
         <p>${escapeHtml(result.explanation)}</p>
         ${result.suggestions.length ? `<h3>Things you could do</h3><ul>${result.suggestions.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>` : ""}
-        <p class="note">SafeHer only informs you. It won't reply, block or report anyone. You stay in control.</p>
+        <div class="report">
+          <h3>${plan ? "Report this" : "Get help"}</h3>
+          ${plan && opts.failed ? `<p class="warn">SafeHer couldn't open ${escapeHtml(plan.platform)}'s report screen automatically (the page may have changed). You can do it yourself in a few taps:</p>` : ""}
+          <div class="actions">
+            ${plan ? `<button data-act="report" class="report-btn">Report on ${escapeHtml(plan.platform)}</button>` : ""}
+            <button data-act="help" class="ghost">${plan ? "More help &amp; options" : "Report &amp; get help"}</button>
+          </div>
+          ${plan ? `<ol class="steps" ${opts.failed || opts.showSteps ? "" : "hidden"}>${plan.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol>` : ""}
+        </div>
+        <p class="note">SafeHer never replies, blocks or reports on its own. Reports only happen when you press Report, and you choose the reason and submit.</p>
         ${result.aiError ? `<p class="warn">${escapeHtml(result.aiError)}</p>` : ""}
         <div class="actions">
           ${covered ? `<button data-act="reveal">Show message</button>` : ""}
@@ -220,15 +275,52 @@ return !el.querySelector(site.message);
       if (act === "reveal") { cover(el, false); b.remove(); }
       if (act === "dismiss") { unmark(el); panel.hidden = true; }
       if (act === "save") {
-        const r = await chrome.runtime.sendMessage({
-          type: "safeher:saveEvidence",
-          item: { site: site.name, url: location.href, text: textOf(el), level: result.level,
-                  categories: result.categories.map((c) => c.label), explanation: result.explanation },
-        });
-        b.textContent = r?.ok ? "Saved ✓ (on this device)" : "Couldn't save";
+        const r = await chrome.runtime.sendMessage({ type: "safeher:saveEvidence", item: evidenceItem(incidentFor(el, result), "click") });
+        b.textContent = r?.ok ? (r.duplicate ? "Already saved ✓" : "Saved ✓ (on this device)") : "Couldn't save";
         b.disabled = true;
       }
+      if (act === "help") {
+        chrome.runtime.sendMessage({ type: "safeher:openHelp", incident: incidentFor(el, result) }).catch(() => {});
+      }
+      if (act === "report") reportMessage(el, result, plan, b);
     }));
+  }
+
+  async function reportMessage(el, result, plan, button) {
+    const inc = incidentFor(el, result);
+    // Keep a copy: messages often disappear once an account is reported. The
+    // copy is taken now (the text is read here) and saved alongside, so it
+    // doesn't hold up opening the report screen.
+    if (state.settings.evidenceEnabled) {
+      chrome.runtime.sendMessage({ type: "safeher:saveEvidence", item: evidenceItem(inc, "before-report") }).catch(() => {});
+    }
+    if (!plan.canAuto) {
+      panel.querySelector(".steps").hidden = false;
+      button.textContent = `Steps to report on ${plan.platform} ↓`;
+      return;
+    }
+    panel.hidden = true;
+    log(`report: trying ${PLATFORMS[site.id].routes.length} route(s) on ${plan.platform}`);
+    showStatus(`Opening ${plan.platform}'s report menu…`, "Please don't click anything for a moment.", 0);
+    const r = await runRoutes(PLATFORMS[site.id].routes, el, plan.reason, {
+      onPoint: (option) => highlight(option),
+    }).catch((e) => { log("report error", e); return { ok: false }; });
+    log("report result", r);
+    if (!r.ok) {
+      toast.hidden = true;
+      openPanel(el, result, { failed: true });
+      return;
+    }
+    if (r.confirm) {
+      showStatus(`Press “${r.pointed}” to send the report`,
+        `SafeHer opened ${plan.platform}'s report screen and highlighted the button. ${plan.confirm ?? ""} SafeHer doesn't press it for you.`, 30000);
+      return;
+    }
+    showStatus(
+      r.pointed ? `Choose “${r.pointed}” to continue` : `Choose “${plan.reason.label}” or the closest reason`,
+      `SafeHer opened ${plan.platform}'s report menu${r.pointed ? " and highlighted the reason that fits" : ""}. You choose and submit: SafeHer doesn't submit for you.`,
+      20000,
+    );
   }
 
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") panel.hidden = true; });
@@ -238,7 +330,7 @@ return !el.querySelector(site.message);
   // ---------------------------------------------------------------------
 
   async function start() {
-    const s = await chrome.storage.local.get(["minLevel", "coverHigh", "evidenceEnabled"]);
+    const s = await chrome.storage.local.get(["minLevel", "coverHigh", "evidenceEnabled", "autoEvidence"]);
     Object.assign(state.settings, Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined)));
     state.observer = new MutationObserver(schedule);
     state.observer.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -255,7 +347,7 @@ return !el.querySelector(site.message);
   }
 
   chrome.storage.onChanged.addListener((changes) => {
-    for (const k of ["minLevel", "coverHigh", "evidenceEnabled"]) if (changes[k]) state.settings[k] = changes[k].newValue;
+    for (const k of ["minLevel", "coverHigh", "evidenceEnabled", "autoEvidence"]) if (changes[k]) state.settings[k] = changes[k].newValue;
   });
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "safeher:stop") stop();
@@ -306,6 +398,9 @@ var PANEL_CSS = `
   .actions button.ghost { background: #efe9f4; color: #4a2370; }
   .actions button:disabled { opacity: .7; cursor: default; }
   .actions button:focus-visible, .close:focus-visible { outline: 2px solid #5b2a86; outline-offset: 2px; }
+  .report { margin-top: 14px; padding-top: 2px; border-top: 1px solid #efe9f4; }
+  .actions button.report-btn { background: #c62845; }
+  .steps { margin: 10px 0 0; padding-left: 20px; font-size: 13px; } .steps[hidden] { display: none; }
   .engine { font-size: 11px; color: #8a8094; margin: 12px 0 0; }
   #toast { position: fixed; bottom: 20px; right: 20px; width: 330px; display: flex; gap: 10px; align-items: flex-start;
     background: #2a1640; color: #fff; padding: 12px 14px; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.3);

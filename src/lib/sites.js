@@ -10,12 +10,17 @@
 // incoming: optional selector; the message must be inside an element matching
 //           it (used to skip messages the user sent themselves).
 // outgoing: optional selector; messages inside it are skipped.
+// sender:   optional, best effort: how to find who sent a message, for evidence
+//           and reports. { page: selector } reads the open chat's header;
+//           { closest, find?, attr? } looks around the message. If nothing is
+//           found the user can type the username on the help page.
 
 export const SITES = [
   {
     id: "demo", name: "SafeHer demo chat", status: "tested",
     hosts: ["localhost", "127.0.0.1"], origins: ["http://localhost/*", "http://127.0.0.1/*"],
     message: "[data-safeher-message]", incoming: '[data-direction="in"]',
+    sender: { page: "#nameH" },
   },
   {
     id: "whatsapp", name: "WhatsApp Web", status: "beta",
@@ -42,22 +47,26 @@ export const SITES = [
     id: "discord", name: "Discord", status: "beta",
     hosts: ["discord.com"], origins: ["https://discord.com/*"],
     message: 'li[id^="chat-messages-"] div[id^="message-content-"]',
+    sender: { closest: 'li[id^="chat-messages-"]', find: '[id^="message-username-"]' },
   },
   {
     id: "telegram", name: "Telegram Web", status: "beta",
     hosts: ["web.telegram.org"], origins: ["https://web.telegram.org/*"],
     message: ".bubble.is-in .message, .bubble.is-in .translatable-message, .Message:not(.own) .text-content",
+    sender: { page: ".chat-info .peer-title, .ChatInfo .fullName" },
   },
   {
     id: "x", name: "X (Twitter)", status: "beta",
     hosts: ["x.com", "twitter.com"], origins: ["https://x.com/*", "https://twitter.com/*"],
     message: '[data-testid="tweetText"], [data-testid="messageEntry"] [data-testid="tweetText"], [data-testid="DMConversationEntry"] span',
+    sender: { closest: "article", find: '[data-testid="User-Name"]' },
   },
   {
     id: "reddit", name: "Reddit", status: "beta",
     hosts: ["www.reddit.com", "reddit.com", "old.reddit.com", "chat.reddit.com"],
     origins: ["https://www.reddit.com/*", "https://old.reddit.com/*", "https://chat.reddit.com/*"],
     message: 'shreddit-comment div[slot="comment"], .comment .usertext-body .md, .message .md',
+    sender: { closest: "shreddit-comment", attr: "author" },
   },
   {
     id: "messenger", name: "Facebook Messenger", status: "beta",
@@ -76,6 +85,7 @@ export const SITES = [
     id: "linkedin", name: "LinkedIn", status: "beta",
     hosts: ["www.linkedin.com"], origins: ["https://www.linkedin.com/*"],
     message: ".msg-s-event-listitem--other .msg-s-event-listitem__body, .comments-comment-item__main-content",
+    sender: { page: ".msg-entity-lockup__entity-title" },
   },
   {
     id: "tiktok", name: "TikTok", status: "beta",
