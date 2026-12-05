@@ -1,0 +1,137 @@
+// SafeHer service worker: routes analysis requests to the on-device or AI
+// engine, and registers content scripts only on sites the user enabled.
+
+import { analyzeLocal } from "./lib/detector.js";
+import { analyzeWithAI, AIUnavailableError } from "./lib/ai.js";
+import { getSettings, saveSettings, addEvidence, activeKey } from "./lib/settings.js";
+import { SITES } from "./lib/sites.js";
+
+const SCRIPT_ID = "safeher-auto";
+
+// ---------------------------------------------------------------------------
+// Analysis
+// ---------------------------------------------------------------------------
+
+// In-memory only (cleared whenever Chrome stops the worker). Keyed by a hash
+// so message text isn't kept as a map key.
+const cache = new Map();
+const CACHE_MAX = 300;
+
+async function hash(s) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Simple concurrency limiter so a busy chat doesn't fire dozens of AI calls at once.
+let active = 0;
+const waiting = [];
+async function limited(fn) {
+  if (active >= 2) await new Promise((r) => waiting.push(r));
+  active++;
+  try { return await fn(); } finally { active--; waiting.shift()?.(); }
+}
+
+async function analyze({ text, context = [], source = "manual" }) {
+  console.log("[SafeHer] Scan received:", { text, source });
+  const settings = await getSettings();
+  const ctx = settings.sendContext ? context : [];
+  const local = analyzeLocal(text, ctx);
+
+  const apiKey = activeKey(settings);
+  const useAI = apiKey &&
+    (source === "manual" || settings.aiScope === "all" || local.level !== "none");
+  if (!useAI) return local;
+
+  const key = await hash(JSON.stringify([settings.aiProvider, text, ctx]));
+  if (cache.has(key)) return cache.get(key);
+
+  try {
+    const result = await limited(() => analyzeWithAI(text, ctx, { provider: settings.aiProvider, apiKey }));
+    // Keep the on-device result alongside for transparency.
+    result.localLevel = local.level;
+    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+    cache.set(key, result);
+    return result;
+  } catch (err) {
+    const note = err instanceof AIUnavailableError ? err.message : "AI analysis failed.";
+    return { ...local, aiError: `${note} Showing the on-device result instead.` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Per-site content script registration
+// ---------------------------------------------------------------------------
+
+async function syncContentScripts() {
+  const { enabledSites } = await getSettings();
+  const granted = (await chrome.permissions.getAll()).origins ?? [];
+  const matches = SITES.filter((s) => enabledSites.includes(s.id))
+    .flatMap((s) => s.origins)
+    .filter((o) => granted.includes(o));
+
+  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] });
+  if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT_ID] });
+  if (matches.length) {
+    await chrome.scripting.registerContentScripts([{
+      id: SCRIPT_ID, matches, js: ["content.js"], runAt: "document_idle", persistAcrossSessions: true,
+    }]);
+  }
+}
+
+async function setSiteEnabled(siteId, enabled, tabId) {
+  const settings = await getSettings();
+  const set = new Set(settings.enabledSites);
+  enabled ? set.add(siteId) : set.delete(siteId);
+  await saveSettings({ enabledSites: [...set] });
+  await syncContentScripts();
+  if (tabId != null) {
+    if (enabled) {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }).catch(() => {});
+    } else {
+      chrome.tabs.sendMessage(tabId, { type: "safeher:stop" }).catch(() => {});
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Badge: number of alerts on the current page
+// ---------------------------------------------------------------------------
+
+function setBadge(tabId, count, level) {
+  chrome.action.setBadgeText({ tabId, text: count ? String(count) : "" });
+  chrome.action.setBadgeBackgroundColor({ tabId, color: level === "high" ? "#c62845" : "#c77700" });
+}
+
+// ---------------------------------------------------------------------------
+// Messages from popup, options page and content scripts
+// ---------------------------------------------------------------------------
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  console.log("[SafeHer] Message received:", msg?.type, msg);
+  const handlers = {
+    "safeher:analyze": () => analyze(msg),
+    "safeher:setSite": () => setSiteEnabled(msg.siteId, msg.enabled, msg.tabId).then(() => ({ ok: true })),
+    "safeher:badge": () => { if (sender.tab) setBadge(sender.tab.id, msg.count, msg.level); return { ok: true }; },
+    "safeher:saveEvidence": () => addEvidence(msg.item).then((count) => ({ ok: true, count })),
+    "safeher:testKey": async () => {
+      try {
+        const r = await analyzeWithAI("Hi! See you at the library at 5?", [], { provider: msg.provider, apiKey: msg.apiKey });
+        return { ok: true, model: r.model };
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+    },
+    "safeher:openOptions": () => chrome.runtime.openOptionsPage().then(() => ({ ok: true })),
+  };
+  const handler = handlers[msg?.type];
+  if (!handler) return false;
+  Promise.resolve(handler()).then(sendResponse, (e) => sendResponse({ error: String(e?.message || e) }));
+  return true; // async response
+});
+
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  await syncContentScripts();
+  if (reason === "install") chrome.runtime.openOptionsPage();
+});
+chrome.runtime.onStartup.addListener(syncContentScripts);
+chrome.permissions.onRemoved.addListener(syncContentScripts);

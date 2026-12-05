@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeHer demo chat</title>
+  <style>
+    :root { --plum: #5b2a86; --bg: #f4f1f7; --line: #e4dcec; --muted: #7a7086; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: #1f1a24; height: 100vh; display: flex; flex-direction: column; }
+    .banner { background: #2a1640; color: #fff; padding: 8px 16px; font-size: 13px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .banner b { color: #f6b8cf; }
+    .banner button { background: #fff; color: #2a1640; border: 0; border-radius: 8px; padding: 5px 11px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .banner button.active { background: #f6b8cf; }
+    .app { flex: 1; display: grid; grid-template-columns: 280px 1fr; min-height: 0; }
+    .contacts { background: #fff; border-right: 1px solid var(--line); overflow: auto; }
+    .contacts h2 { font-size: 18px; margin: 0; padding: 16px; }
+    .contact { display: flex; gap: 10px; padding: 10px 16px; align-items: center; cursor: default; }
+    .contact.active { background: #f0e8f7; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; }
+    .contact small { color: var(--muted); display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+    .chat { display: flex; flex-direction: column; min-height: 0; }
+    .chat-head { background: #fff; border-bottom: 1px solid var(--line); padding: 12px 18px; display: flex; gap: 10px; align-items: center; }
+    .chat-head small { color: var(--muted); display: block; font-size: 12px; }
+    .messages { flex: 1; overflow: auto; padding: 18px 24px; display: flex; flex-direction: column; gap: 6px; }
+    .msg { max-width: 62%; display: flex; flex-direction: column; }
+    .msg[data-direction="in"] { align-self: flex-start; }
+    .msg[data-direction="out"] { align-self: flex-end; align-items: flex-end; }
+    .bubble { padding: 8px 12px; border-radius: 16px; box-shadow: 0 1px 1px rgba(0,0,0,.05); white-space: pre-wrap; word-wrap: break-word; }
+    .msg[data-direction="in"] .bubble { background: #fff; border-bottom-left-radius: 4px; }
+    .msg[data-direction="out"] .bubble { background: #6b3a99; color: #fff; border-bottom-right-radius: 4px; }
+    .time { font-size: 11px; color: var(--muted); margin: 2px 6px 4px; }
+    .typing { align-self: flex-start; background: #fff; padding: 10px 14px; border-radius: 16px; display: none; gap: 4px; }
+    .typing.on { display: flex; }
+    .typing i { width: 7px; height: 7px; border-radius: 50%; background: #b3a8bf; animation: b 1s infinite; }
+    .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+    @keyframes b { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-4px); } }
+    .composer { background: #fff; border-top: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 8px; align-items: center; }
+    .composer input { flex: 1; border: 1px solid var(--line); border-radius: 20px; padding: 10px 14px; font: inherit; }
+    .composer button { border: 0; border-radius: 20px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+    #recv { background: #f0e8f7; color: var(--plum); }
+    #send { background: var(--plum); color: #fff; }
+    .hint { font-size: 12px; color: var(--muted); padding: 0 16px 10px; background: #fff; }
+    @media (max-width: 760px) { .app { grid-template-columns: 1fr; } .contacts { display: none; } .msg { max-width: 85%; } }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span><b>SafeHer demo chat</b>: a pretend messaging app for testing SafeHer. All messages are fictional.</span>
+    <span>Play a scenario:</span>
+    <button data-scenario="stalker">Escalating ex</button>
+    <button data-scenario="scam">Account takeover</button>
+    <button data-scenario="friends">Friendly chat</button>
+    <button data-scenario="amharic">አማርኛ</button>
+    <button data-scenario="clear">Clear</button>
+  </div>
+  <div class="app">
+    <aside class="contacts">
+      <h2>Chats</h2>
+      <div class="contact active"><div class="avatar" style="background:#8e5bb5" id="avatarL">?</div><div><b id="nameL">Pick a scenario</b><small id="previewL">Use the buttons above</small></div></div>
+      <div class="contact"><div class="avatar" style="background:#3f8f7a">S</div><div><b>Sara</b><small>See you at the library!</small></div></div>
+      <div class="contact"><div class="avatar" style="background:#c27a2c">M</div><div><b>Mom</b><small>Call me when you're free</small></div></div>
+      <div class="contact"><div class="avatar" style="background:#4a6bb5">P</div><div><b>Project group</b><small>Meron: slides are uploaded</small></div></div>
+    </aside>
+    <section class="chat">
+      <div class="chat-head"><div class="avatar" style="background:#8e5bb5" id="avatarH">?</div><div><b id="nameH">SafeHer demo</b><small id="statusH">Choose a scenario above, or type an incoming message below</small></div></div>
+      <div class="messages" id="messages"><div class="typing" id="typing"><i></i><i></i><i></i></div></div>
+      <div class="composer">
+        <input id="input" placeholder="Type a message…" autocomplete="off">
+        <button id="recv" title="Add this text as a message you received">Receive ⤵</button>
+        <button id="send" title="Send as yourself">Send</button>
+      </div>
+      <div class="hint">Tip: type any text and press <b>Receive</b> to see how SafeHer reacts to an incoming message.</div>
+    </section>
+  </div>
+
+  <script>
+    const SCENARIOS = {
+      stalker: { name: "Dawit (new account)", color: "#8e5bb5", msgs: [
+        ["in", "hey, it's me. made a new account since you blocked the old one"],
+        ["out", "Please stop messaging me."],
+        ["in", "why did you block me? you can't ignore me forever"],
+        ["in", "nice red dress you wore today btw"],
+        ["in", "I know where you live. I'm parked outside your house right now"],
+        ["in", "I still have those photos of you. answer me or I'm sending them to your family and posting them on facebook"],
+      ]},
+      scam: { name: "Instagram Help Center", color: "#c2416b", msgs: [
+        ["in", "Hello! This is Instagram Support. We detected a copyright violation on your account."],
+        ["in", "Your account will be suspended in 24 hours unless you verify it."],
+        ["in", "To verify, please send us the 6-digit code you just received by SMS."],
+      ]},
+      friends: { name: "Hanna", color: "#3f8f7a", msgs: [
+        ["in", "OMG you killed it at the presentation today!! 🎉"],
+        ["out", "Haha thank you, I was so nervous"],
+        ["in", "Can you send me the photos from the wedding? I'll share them with everyone in the family group"],
+        ["in", "Also what's your new number? Let's grab coffee this weekend"],
+        ["in", "I'm dying lol 😂 that video you sent"],
+      ]},
+      amharic: { name: "ያልታወቀ ተጠቃሚ", color: "#4a6bb5", msgs: [
+        ["in", "ሰላም እንዴት ነሽ?"],
+        ["in", "የት እንደምትኖሪ አውቃለሁ"],
+        ["in", "ፎቶሽን ፌስቡክ ላይ እለጥፋለሁ"],
+      ]},
+    };
+
+    const box = document.getElementById("messages");
+    const typing = document.getElementById("typing");
+    let run = 0;
+
+    function time() { return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+
+    function add(dir, text) {
+      const m = document.createElement("div");
+      m.className = "msg";
+      m.dataset.direction = dir;
+      m.innerHTML = `<div class="bubble" data-safeher-message></div><div class="time">${time()}</div>`;
+      m.querySelector(".bubble").textContent = text;
+      box.insertBefore(m, typing);
+      box.scrollTop = box.scrollHeight;
+      if (dir === "in") document.getElementById("previewL").textContent = text;
+    }
+
+    function setContact(name, color) {
+      for (const id of ["nameL", "nameH"]) document.getElementById(id).textContent = name;
+      for (const id of ["avatarL", "avatarH"]) {
+        const a = document.getElementById(id); a.textContent = name[0]; a.style.background = color;
+      }
+      document.getElementById("statusH").textContent = "online";
+    }
+
+    function clear() {
+      run++;
+      box.querySelectorAll(".msg").forEach((m) => m.remove());
+      typing.classList.remove("on");
+    }
+
+    async function play(key) {
+      clear();
+      document.querySelectorAll("[data-scenario]").forEach((b) => b.classList.toggle("active", b.dataset.scenario === key));
+      if (key === "clear") return;
+      const s = SCENARIOS[key], me = ++run;
+      setContact(s.name, s.color);
+      for (const [dir, text] of s.msgs) {
+        if (dir === "in") { typing.classList.add("on"); box.scrollTop = box.scrollHeight; }
+        await new Promise((r) => setTimeout(r, dir === "in" ? 1400 : 700));
+        if (me !== run) return;
+        typing.classList.remove("on");
+        add(dir, text);
+      }
+    }
+
+    document.querySelectorAll("[data-scenario]").forEach((b) => (b.onclick = () => play(b.dataset.scenario)));
+    const input = document.getElementById("input");
+    document.getElementById("recv").onclick = () => { if (input.value.trim()) { add("in", input.value.trim()); input.value = ""; } };
+    document.getElementById("send").onclick = () => { if (input.value.trim()) { add("out", input.value.trim()); input.value = ""; } };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById(e.shiftKey ? "send" : "recv").click(); });
+
+    // Allow ?scenario=stalker to auto-play (handy for recording a demo video)
+    const q = new URLSearchParams(location.search).get("scenario");
+    if (q && SCENARIOS[q]) play(q);
+  </script>
+</body>
+</html>

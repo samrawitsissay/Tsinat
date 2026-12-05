@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SafeHer settings</title>
+  <link rel="stylesheet" href="../ui.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <img src="../icons/icon128.png" alt="">
+      <div>
+        <h1>SafeHer</h1>
+        <p>Helps you recognise harmful messages online: harassment, threats, sextortion, stalking, doxxing, gender-based hate and impersonation.</p>
+      </div>
+    </header>
+
+    <section class="card promise">
+      <h2>Our privacy promise</h2>
+      <ul class="checks">
+        <li><b>No passwords.</b> SafeHer never asks for your social media logins.</li>
+        <li><b>You choose the sites.</b> SafeHer can only read pages you switch on, and you can switch them off at any time.</li>
+        <li><b>Nothing stored by default.</b> Messages are analysed and forgotten. Evidence is saved only when you click "Save as evidence", and stays on this device.</li>
+        <li><b>On-device first.</b> The default engine runs entirely in your browser. AI analysis is optional, and we tell you exactly what it sends.</li>
+        <li><b>You decide.</b> SafeHer informs you. It never replies, blocks or reports anyone for you.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>How messages are analysed</h2>
+      <div class="choice">
+        <label><input type="radio" name="engine" value="local"> <b>On-device only</b> <span class="small">(default)</span>
+          <p class="small">Fast and private. Nothing leaves your browser. Recognises common abuse patterns in English and some Amharic.</p></label>
+        <label><input type="radio" name="engine" value="ai"> <b>AI analysis</b> <span class="small">(Google Gemini or Anthropic Claude)</span>
+          <p class="small">Better at context, subtle wording, sarcasm and many languages. The message text (and, if you allow it, up to 5 earlier messages from the same chat) is sent to the AI provider you choose to be analysed. Requires your own API key. If the AI is unavailable, SafeHer uses the on-device result.</p></label>
+      </div>
+      <div id="aiBox" class="sub" hidden>
+        <label class="label" for="aiProvider">AI provider</label>
+        <select id="aiProvider">
+          <option value="gemini">Google Gemini (free key available)</option>
+          <option value="claude">Anthropic Claude</option>
+        </select>
+        <label class="label" for="apiKey" id="keyLabel">API key</label>
+        <div class="key-row">
+          <input type="password" id="apiKey" autocomplete="off" spellcheck="false">
+          <button id="testKey" class="secondary">Save &amp; test</button>
+        </div>
+        <p class="small" id="keyStatus"></p>
+        <p class="small" id="providerNote"></p>
+        <label class="label" for="aiScope">During automatic detection</label>
+        <select id="aiScope">
+          <option value="all">AI reads every incoming message (recommended: catches subtle cases)</option>
+          <option value="flagged">AI double-checks only messages the on-device screen flags (fewer messages sent)</option>
+        </select>
+        <label class="inline"><input type="checkbox" id="sendContext"> Include up to 5 earlier messages so SafeHer can spot escalation</label>
+        <p class="small">Messages you paste into the scanner always use AI when it's on.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Automatic detection</h2>
+      <p class="small">Switch on the sites where SafeHer should check incoming messages. Chrome will ask your permission for each one. <b>Tested</b> sites are verified end-to-end; <b>Beta</b> sites depend on each site's page structure, which can change. You can always paste messages into the scanner instead.</p>
+      <div id="sites" class="sites"></div>
+    </section>
+
+    <section class="card">
+      <h2>Alerts</h2>
+      <label class="label" for="minLevel">Show alerts for</label>
+      <select id="minLevel">
+        <option value="concerning">Potentially concerning and high-concern messages</option>
+        <option value="high">High-concern messages only</option>
+      </select>
+      <label class="inline"><input type="checkbox" id="coverHigh"> Blur high-concern messages until I choose to view them</label>
+    </section>
+
+    <section class="card">
+      <h2>Evidence locker</h2>
+      <label class="inline"><input type="checkbox" id="evidenceEnabled"> Show a "Save as evidence" button on alerts</label>
+      <p class="small">Saved items stay on this device only. Each one records the message, site, page address and time. Export a copy before you clear browser data.</p>
+      <div id="evidence"></div>
+      <div class="row">
+        <button id="exportEv" class="secondary">Export (JSON)</button>
+        <button id="printEv" class="secondary">Print / save as PDF</button>
+        <button id="clearEv" class="danger">Delete all</button>
+      </div>
+    </section>
+
+    <section class="card help">
+      <h2>If you are in danger</h2>
+      <p>If you are in immediate danger, contact your local emergency services. Consider talking to someone you trust, or a local organisation that supports survivors of gender-based violence. SafeHer is an awareness tool and can make mistakes. Trust your own judgement.</p>
+    </section>
+    <p class="small foot">SafeHer by Tsinat · <span id="version"></span></p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+main { max-width: 760px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+.hero { display: flex; gap: 18px; align-items: center; padding: 22px; border-radius: 18px; color: #fff;
+  background: linear-gradient(135deg, #5b2a86 0%, #8e1b6f 60%, #c2416b 100%); }
+.hero img { width: 72px; height: 72px; }
+.hero h1 { margin: 0; font-size: 28px; }
+.hero p { margin: 4px 0 0; opacity: .92; }
+h2 { margin: 0 0 10px; font-size: 17px; color: var(--plum-dark); }
+.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.checks li { padding-left: 26px; position: relative; }
+.checks li::before { content: "✓"; position: absolute; left: 4px; color: var(--ok); font-weight: 700; }
+.choice { display: grid; gap: 10px; }
+.choice label { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.choice label:has(input:checked) { border-color: var(--plum); background: var(--plum-soft); }
+.choice p { margin: 4px 0 0 22px; }
+.sub { margin-top: 12px; display: grid; gap: 8px; }
+.label { font-weight: 600; margin-top: 6px; display: block; }
+.inline { display: flex; gap: 8px; align-items: center; margin-top: 8px; cursor: pointer; }
+.key-row { display: flex; gap: 8px; }
+.key-row input { flex: 1; }
+.sites { display: grid; gap: 8px; margin-top: 10px; }
+.site { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; }
+.badge { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; margin-left: 6px; vertical-align: 1px; }
+.badge.tested { background: #e3f3eb; color: var(--ok); }
+.badge.beta { background: #fff1db; color: #8a5300; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.ev { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.ev .meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.ev blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--plum); white-space: pre-wrap; }
+.ev .del { background: none; border: 0; color: var(--high); cursor: pointer; font-size: 12px; }
+.help { background: #fff8f1; border-color: #f2dcc4; }
+.foot { text-align: center; }
+.ok { color: var(--ok); } .err { color: var(--high); }

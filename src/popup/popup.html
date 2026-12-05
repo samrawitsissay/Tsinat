@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SafeHer</title>
+  <link rel="stylesheet" href="../ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <div class="logo"><img src="../icons/icon48.png" alt=""><div><b>SafeHer</b><small>by Tsinat</small></div></div>
+    <button id="settings" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+  </header>
+
+  <section class="site card" id="site">
+    <div class="site-row">
+      <div>
+        <div class="site-name" id="siteName">This page</div>
+        <div class="site-status" id="siteStatus">Checking…</div>
+      </div>
+      <label class="switch" id="siteSwitchWrap" hidden>
+        <input type="checkbox" id="siteSwitch"><span></span>
+      </label>
+    </div>
+  </section>
+
+  <section class="card">
+    <label for="msg" class="label">Check a message</label>
+    <textarea id="msg" rows="4" placeholder="Paste a message you received…"></textarea>
+    <details id="ctxWrap">
+      <summary>Add earlier messages for context (optional)</summary>
+      <textarea id="ctx" rows="3" placeholder="One earlier message per line, oldest first"></textarea>
+    </details>
+    <div class="row">
+      <button id="analyze" class="primary">Analyze</button>
+      <span class="engine-pill" id="engine"></span>
+    </div>
+  </section>
+
+  <section id="result" class="result card" hidden aria-live="polite"></section>
+
+  <footer>
+    <span id="privacy">🔒 Messages aren't stored.</span>
+    <a href="#" id="evidenceLink" hidden>Evidence locker</a>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>
