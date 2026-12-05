@@ -5,6 +5,10 @@ import { analyzeLocal } from "./lib/detector.js";
 import { analyzeWithAI, AIUnavailableError } from "./lib/ai.js";
 import { getSettings, saveSettings, addEvidence, activeKey } from "./lib/settings.js";
 import { SITES } from "./lib/sites.js";
+import { buildCase, sendCase, casesConfigured } from "./lib/cases.js";
+
+// Set at build time from SAFEHER_SUPABASE_URL / SAFEHER_SUPABASE_ANON_KEY.
+const CASES = typeof __SAFEHER_CASES__ === "object" ? __SAFEHER_CASES__ : null;
 
 const SCRIPT_ID = "safeher-auto";
 
@@ -33,7 +37,7 @@ async function limited(fn) {
 }
 
 async function analyze({ text, context = [], source = "manual" }) {
-  console.log("[SafeHer] Scan received:", { text, source });
+
   const settings = await getSettings();
   const ctx = settings.sendContext ? context : [];
   const local = analyzeLocal(text, ctx);
@@ -141,7 +145,7 @@ async function syncIncident(msg, result, pageUrl) {
 // ---------------------------------------------------------------------------
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  console.log("[SafeHer] Message received:", msg?.type, msg);
+  console.log("[SafeHer] Message received:", msg?.type);
   const handlers = {
 "safeher:analyze": async () => {
   const result = await analyze(msg);
@@ -157,7 +161,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 },
     "safeher:setSite": () => setSiteEnabled(msg.siteId, msg.enabled, msg.tabId).then(() => ({ ok: true })),
     "safeher:badge": () => { if (sender.tab) setBadge(sender.tab.id, msg.count, msg.level); return { ok: true }; },
-    "safeher:saveEvidence": () => addEvidence(msg.item).then((count) => ({ ok: true, count })),
+    "safeher:saveEvidence": () => addEvidence(msg.item).then((r) => ({ ok: true, count: r.count, duplicate: r.duplicate, id: r.item.id })),
+    // Opens the "Report & get help" page for one incident. The incident is
+    // kept in session storage (memory only, cleared when the browser closes).
+    "safeher:openHelp": async () => {
+      const id = crypto.randomUUID();
+      if (msg.incident) await chrome.storage.session.set({ [`incident:${id}`]: msg.incident });
+      await chrome.tabs.create({ url: chrome.runtime.getURL(`help/help.html${msg.incident ? `?i=${id}` : ""}`) });
+      return { ok: true };
+    },
+    "safeher:casesStatus": () => ({ configured: casesConfigured(CASES) }),
+    "safeher:sendCase": async () => {
+      let row;
+      try { row = buildCase(msg.incident, msg.share); } catch (e) { return { ok: false, error: e.message }; }
+      return sendCase(row, CASES);
+    },
     "safeher:testKey": async () => {
       try {
         const r = await analyzeWithAI("Hi! See you at the library at 5?", [], { provider: msg.provider, apiKey: msg.apiKey });

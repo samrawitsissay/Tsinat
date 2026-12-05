@@ -11,6 +11,7 @@ export const DEFAULTS = {
   minLevel: "concerning",   // lowest level that shows an alert: "concerning" | "high"
   coverHigh: true,          // cover high-concern messages until the user chooses to view them
   evidenceEnabled: false,   // show "Save as evidence" (saves only when clicked)
+  autoEvidence: false,      // with the locker on: also save high-concern messages automatically
   onboarded: false,
 };
 
@@ -32,18 +33,40 @@ export async function saveSettings(patch) {
   return getSettings();
 }
 
-// ---- Evidence locker: only what the user explicitly saves ----
+// ---- Evidence locker: kept on this device only ----
 
 export async function getEvidence() {
   const { evidence = [] } = await chrome.storage.local.get("evidence");
   return evidence;
 }
 
-export async function addEvidence(item) {
+/** SHA-256 over the item's facts, so a later copy can be checked for changes. */
+export async function fingerprint(item) {
+  const facts = JSON.stringify([item.savedAt, item.site, item.url, item.sender ?? "", item.text]);
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(facts));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Saves an item unless the same message from the same page is already saved.
+ * Returns { count, item, duplicate }.
+ */
+let saving = Promise.resolve(); // saves run one at a time so none are lost
+export function addEvidence(item) {
+  const run = saving.then(() => addEvidenceNow(item));
+  saving = run.catch(() => {});
+  return run;
+}
+
+async function addEvidenceNow(item) {
   const evidence = await getEvidence();
-  evidence.unshift({ id: crypto.randomUUID(), savedAt: new Date().toISOString(), ...item });
+  const same = evidence.find((e) => e.text === item.text && e.site === item.site && e.url === item.url);
+  if (same) return { count: evidence.length, item: same, duplicate: true };
+  const saved = { id: crypto.randomUUID(), savedAt: new Date().toISOString(), ...item };
+  saved.fingerprint = await fingerprint(saved);
+  evidence.unshift(saved);
   await chrome.storage.local.set({ evidence });
-  return evidence.length;
+  return { count: evidence.length, item: saved, duplicate: false };
 }
 
 export async function deleteEvidence(id) {

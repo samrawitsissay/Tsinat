@@ -16,7 +16,7 @@
 - Messages arrive one by one. Point out the amber *Concerning* chips on the early messages (ban evasion, "nice dress you wore today").
 - "I know where you live" and the photo threat turn **red and blurred**: high concern, covered until she chooses to look.
 - Click **Details**: categories (stalking, sextortion), *why* it was flagged, and practical options.
-- Read the line: *"SafeHer only informs you. It won't reply, block or report anyone."*
+- Click **Report & get help**: report text, StopNCII / Take It Down, *Get help from Tsinat*, and Ethiopian help (EWLA 7711, one-stop centres, the law).
 - Click **Save as evidence**: stored on this device only.
 
 **3. No false alarms (20 s)**: click **Friendly chat**.

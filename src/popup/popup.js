@@ -5,6 +5,9 @@ import { getSettings, getEvidence, activeKey, PROVIDER_LABELS } from "../lib/set
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+let currentSite = null; // the site in the active tab, if SafeHer supports it
+let currentUrl = null;
+
 async function init() {
   const settings = await getSettings();
   const ai = activeKey(settings) ? PROVIDER_LABELS[settings.aiProvider] : null;
@@ -20,6 +23,9 @@ async function init() {
   // ---- Current site status ----
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const site = tab?.url ? siteForUrl(tab.url) : null;
+  currentSite = site;
+  currentUrl = site ? tab.url : null;
+  $("helpLink").onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({ type: "safeher:openHelp" }); window.close(); };
   if (!site) {
     $("siteName").textContent = tab?.url ? new URL(tab.url).hostname || "This page" : "This page";
     $("siteStatus").textContent = "Automatic detection isn't available here. Paste messages below to check them.";
@@ -70,7 +76,7 @@ async function analyze() {
   btn.innerHTML = '<span class="spinner"></span>Analyzing…';
   try {
     const result = await chrome.runtime.sendMessage({ type: "safeher:analyze", text, context, source: "manual" });
-    render(result);
+    render(result, text);
   } catch (e) {
     render({ error: String(e?.message || e) });
   } finally {
@@ -79,7 +85,7 @@ async function analyze() {
   }
 }
 
-function render(r) {
+function render(r, text) {
   const el = $("result");
   el.hidden = false;
   if (!r || r.error) {
@@ -97,7 +103,18 @@ function render(r) {
     <p>${esc(r.explanation)}</p>
     ${r.suggestions.length ? `<h4>Things you could do</h4><ul>${r.suggestions.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
     ${r.aiError ? `<p class="warn">${esc(r.aiError)}</p>` : ""}
-    <p class="small" style="margin-top:10px">${r.engine === "ai" ? `Analysed by AI (${PROVIDER_LABELS[r.provider] ?? "AI"}). ` : "Analysed on this device. "}SafeHer only informs you. It never replies, blocks or reports.</p>`;
+    ${r.level === "none" ? "" : `<div class="row"><button id="reportHelp" class="primary">Report &amp; get help</button></div>`}
+    <p class="small" style="margin-top:10px">${r.engine === "ai" ? `Analysed by AI (${PROVIDER_LABELS[r.provider] ?? "AI"}). ` : "Analysed on this device. "}SafeHer never replies, blocks or reports on its own.</p>`;
+  const btn = $("reportHelp");
+  if (btn) btn.onclick = async () => {
+    const incident = {
+      text, sender: null, site: currentSite?.name ?? null, siteId: currentSite?.id ?? null, url: currentUrl,
+      level: r.level, categories: r.categories.map((c) => c.id), categoryLabels: r.categories.map((c) => c.label),
+      explanation: r.explanation, detectedAt: new Date().toISOString(),
+    };
+    await chrome.runtime.sendMessage({ type: "safeher:openHelp", incident });
+    window.close();
+  };
 }
 
 init();

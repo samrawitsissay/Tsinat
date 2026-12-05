@@ -3,3 +3,4 @@ dist/
 *.zip
 test/screenshots/
 .env
+dist-e2e/

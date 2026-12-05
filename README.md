@@ -2,7 +2,7 @@
 
 **A browser extension (Chrome and Edge) that helps people recognise harmful messages online.** Built by Tsinat.
 
-SafeHer checks incoming messages for signs of technology-facilitated gender-based violence: harassment, threats, sextortion, stalking, doxxing, gender-based hate and impersonation. It explains why a message was flagged and suggests options. It never replies, blocks or reports on the user's behalf.
+SafeHer checks incoming messages for signs of technology-facilitated gender-based violence: harassment, threats, sextortion, stalking, doxxing, gender-based hate and impersonation. It explains why a message was flagged, suggests options, and helps the user report it and get help in Ethiopia. It never replies, blocks or reports on its own: every report starts with the user pressing a button, and the user submits it.
 
 ## Features
 
@@ -14,7 +14,11 @@ SafeHer checks incoming messages for signs of technology-facilitated gender-base
 | **Context-aware** | Uses up to 5 earlier messages in the conversation to spot escalation and repeated patterns. |
 | **Multi-category results** | One message can be flagged as several categories, e.g. stalking + sextortion + gendered hate. |
 | **Three clear levels** | *No clear concern* / *Potentially concerning* / *High concern*, each with a plain-language explanation and safety suggestions. |
-| **Evidence locker** | Off by default. When enabled, *Save as evidence* stores the message, site, URL and time **on this device only**, with export to JSON or PDF. |
+| **Report on the platform** | *Report on WhatsApp* (or the current site) on an alert. On WhatsApp Web, SafeHer opens WhatsApp's own report screen for the open chat and highlights its Report button; on Instagram it opens the report menu and highlights the reason that fits. The user presses the final button. If a step can't be found (or on other sites), it shows the steps instead. |
+| **Report & get help page** | The report reason that fits, steps and official help link for each platform, a ready-to-paste report text, a prepared report email for Telegram, intimate-image removal (StopNCII.org, Take It Down) for sextortion, and *Get help from Tsinat*. |
+| **Get help from Tsinat** | With the user's consent, sends the case (only the fields she chooses, plus how and when it is safe to contact her) to the Tsinat support dashboard, where staff can escalate it. |
+| **Help in Ethiopia** | EWLA's free 7711 hotline, Setaweet, NEWA, the GBV one-stop centres in Addis Ababa, how to report to the police, and plain-language notes on Proclamations 958/2016 and 1185/2020. Quick exit button on the page. |
+| **Evidence locker** | Off by default. When enabled, *Save as evidence* stores the message, sender (when visible), site, URL, time and a SHA-256 fingerprint **on this device only**, with export to JSON or PDF. Optionally saves high-concern messages automatically, and always keeps a copy before reporting. |
 | **Amharic support** | Starter set of Amharic cues on-device; the AI engine handles Amharic, Afaan Oromo, Tigrinya and more. |
 
 ## Privacy by design
@@ -22,6 +26,7 @@ SafeHer checks incoming messages for signs of technology-facilitated gender-base
 - No social media passwords, ever.
 - Users choose each site. Chrome asks permission per site (`optional_host_permissions`), and content scripts are registered only for enabled sites.
 - No message text is stored by default. The AI result cache lives in memory only and holds hashes, not text.
+- Nothing is sent to Tsinat unless the user fills in the form and ticks the consent box. The extension can only add cases; it can't read any back (enforced by row-level security in [supabase/schema.sql](supabase/schema.sql)).
 - AI analysis is opt-in, and the settings page states exactly what is sent (the message, plus up to 5 earlier messages if the user allows it).
 - Uses `activeTab` instead of `tabs`, so there is no "read your browsing history" install warning.
 
@@ -69,6 +74,37 @@ npm run demo           # demo chat at http://localhost:8787
 - Google Gemini: free key at https://aistudio.google.com/apikey
 - Anthropic Claude: key at https://console.anthropic.com
 
+## Reporting
+
+No platform lets outside apps file abuse reports, so SafeHer reports from inside the user's own logged-in session, only when she presses **Report**:
+
+| Site | Report button does |
+|---|---|
+| WhatsApp Web | Opens ⋮ Menu → Report (or, if that isn't there, the contact's profile → "Report …") and highlights WhatsApp's Report button. WhatsApp then receives the last 5 messages of the chat. **Beta**: checked against an imitation of WhatsApp's page (`npm run test:sites`); confirm on a real chat. |
+| Instagram | Same (**beta**: written against Instagram's labels "More" → "Report"; not yet verified on a logged-in account). Falls back to written steps. |
+| All other sites | Shows written steps for that platform |
+| SafeHer demo chat | No platform reporting (it isn't a real platform); *Report & get help* still works |
+
+**Testing on a real WhatsApp chat:** load `dist/` in Chrome, switch on WhatsApp Web in the SafeHer popup, and ask a friend to send you a test message such as "I know where you live". Click **Details → Report on WhatsApp**. SafeHer should open WhatsApp's report popup with the **Report** button outlined in pink. Press **Cancel** so your friend isn't reported. If it shows the written steps instead, run `localStorage.safeherDebug = "1"` in the WhatsApp tab's console, reload, try again, and look for the `[SafeHer] report result` line: `step` says which step failed (0 = menu button, 1 = Report item, 2 = Report button). Update the labels in the `routes` for WhatsApp in `src/lib/reporting.js` to match what WhatsApp shows.
+
+Platform steps, report reasons and help links are in [src/lib/reporting.js](src/lib/reporting.js). Links for Facebook/Messenger, WhatsApp, LinkedIn and Telegram were confirmed on 2026-12-05; Instagram, X, TikTok, Discord and Reddit could not be checked automatically, so open them in a browser before launch. Ethiopian contacts are in [src/lib/resources.js](src/lib/resources.js): confirm them with each organisation before launch.
+
+For faster action than a normal user report, Tsinat can apply to platform programmes for safety organisations (Meta's Trusted Partner programme, TikTok's Community Partner Channel) and escalate dashboard cases through them.
+
+## Get help from Tsinat (cases dashboard)
+
+1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql) in its SQL editor.
+2. Put the project URL and **anon** key in a `.env` file in the project root, then `npm run build`:
+   ```
+   SAFEHER_SUPABASE_URL=https://<project>.supabase.co
+   SAFEHER_SUPABASE_ANON_KEY=...
+   ```
+   Without them, the *Get help from Tsinat* form says it isn't set up and sends nothing.
+3. Dashboard: in `dashboard/`, create `.env.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then `npm install && npm run dev`.
+4. Staff sign up on the dashboard, then an admin adds them to the `staff` table (see the end of `schema.sql`). Until then they see no cases.
+
+The anon key is public by design (it ships inside the extension). Security comes from the row-level security policies: the public key can only insert new cases, and only staff can read or update them. Consider adding rate limiting (e.g. a Supabase Edge Function) before a public launch.
+
 ## Supported sites
 
 | Site | Status |
@@ -91,10 +127,10 @@ Sites change their HTML often. To fix or add a site, edit its `message` / `incom
 ## Tests and accuracy
 
 ```bash
-npm test             # on-device detector dataset (78 cases) + AI engine contract tests (mocked, no key needed)
+npm test             # on-device detector dataset (78 cases) + AI engine contract tests (mocked, no key needed) + reporting, cases and directory checks
 npm run eval         # held-out + blind sets for the on-device engine
 npm run test:sites   # site selectors against sample WhatsApp markup (uses Playwright's Chromium)
-npm run e2e          # test:sites, then loads the extension in Chromium and runs the end-to-end checks
+npm run e2e          # test:sites, then builds dist-e2e, loads it in Chromium and runs the end-to-end checks (incl. reporting and a fake Tsinat server)
 npm run eval:ai      # on-device vs AI on the held-out and blind sets (needs an API key, see below)
 ```
 
@@ -137,12 +173,19 @@ src/
   lib/ai.js              AI engine: shared prompt, output schema and fallback to on-device
   lib/providers/         Gemini (default) and Claude (claude-opus-5-5) clients
   lib/categories.js      categories, levels, safety suggestions
-  lib/sites.js           supported sites and selectors
+  lib/sites.js           supported sites, selectors and sender lookup
+  lib/reporting.js       per-platform report reasons, steps, help links, report text and email
+  lib/cases.js           "Get help from Tsinat": builds and sends a consented case
+  lib/resources.js       Ethiopian organisations, one-stop centres, police steps, laws, image removal
   lib/settings.js        settings + evidence locker (chrome.storage.local)
   content/content.js     finds messages, shows chips, panel and toast (Shadow DOM)
+  content/reporter.js    opens a platform's report menu and highlights the matching reason
+  help/                  "Report & get help" page
   popup/                 site toggle + manual scanner
   options/               privacy promise, engine, sites, alerts, evidence locker
-demo/index.html          demo messaging app with scripted scenarios
+demo/index.html          demo messaging app with scripted scenarios and a report menu
+supabase/schema.sql      cases table and row-level security for the Tsinat dashboard
+dashboard/               Tsinat staff dashboard (React + Supabase)
 scripts/                 build, demo server, packaging, AI evaluation, icons
 test/                    dataset, held-out and blind sets, AI contract tests, site selector test, end-to-end test
 ```
@@ -153,5 +196,7 @@ test/                    dataset, held-out and blind sets, AI contract tests, si
 - Check WhatsApp chat-list previews too, so a warning can appear before a chat is opened.
 - Native-speaker review and expansion of the Amharic cues in `detector.js`, plus Afaan Oromo and Tigrinya.
 - A small backend proxy, so users don't need their own API key (the key stays server-side, with rate limiting).
-- Add verified local helplines (e.g. GBV hotlines in Ethiopia) to the suggestions.
+- Verify Instagram's automatic report steps on a logged-in account, then add automatic steps for Facebook/Messenger and X.
+- Translate the alerts, help page and directory into Amharic, Afaan Oromo and Tigrinya.
+- Confirm every directory contact with the organisations, and add regional one-stop centres.
 - SafeHer is an awareness tool and can be wrong in both directions. It never replaces the user's judgement.
