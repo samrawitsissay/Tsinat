@@ -107,11 +107,12 @@ function StatCard({ title, value, change, icon: Icon, color, trend }) {
 }
 
 function SeverityBadge({ severity }) {
-  const styles = {
-    High: 'bg-red-50 text-red-700',
-    Medium: 'bg-amber-50 text-amber-700',
-    Low: 'bg-blue-50 text-blue-700',
-  }
+const styles = {
+  Critical: 'bg-red-100 text-red-800',
+  High: 'bg-red-50 text-red-700',
+  Medium: 'bg-amber-50 text-amber-700',
+  Low: 'bg-blue-50 text-blue-700',
+}
 
   return (
     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${styles[severity]}`}>
@@ -215,7 +216,7 @@ function Sidebar({ page, setPage, mobileOpen, setMobileOpen }) {
   )
 }
 
-function Overview({ setPage }) {
+function Overview({ setPage, incidents }) {
   return (
     <div className="space-y-6">
       <div>
@@ -227,38 +228,40 @@ function Overview({ setPage }) {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total incidents"
-          value="27"
-          change="+12%"
-          icon={MessageSquareWarning}
-          color="bg-blue-50 text-blue-600"
-          trend="up"
-        />
-        <StatCard
-          title="High-risk alerts"
-          value="8"
-          change="+4%"
-          icon={AlertTriangle}
-          color="bg-red-50 text-red-600"
-          trend="up"
-        />
-        <StatCard
-          title="Reviewed"
-          value="19"
-          change="+8%"
-          icon={Eye}
-          color="bg-violet-50 text-violet-600"
-          trend="down"
-        />
-        <StatCard
-          title="Evidence saved"
-          value="12"
-          change="+2"
-          icon={FileText}
-          color="bg-purple-50 text-purple-600"
-          trend="down"
-        />
+<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  <StatCard
+    title="Total incidents"
+    value={incidents.length}
+    change="All time"
+    icon={MessageSquareWarning}
+    color="bg-blue-50 text-blue-600"
+    trend="down"
+  />
+  <StatCard
+    title="High-risk alerts"
+    value={incidents.filter(i => ['High', 'Critical'].includes(i.severity)).length}
+    change="High and critical"
+    icon={AlertTriangle}
+    color="bg-red-50 text-red-600"
+    trend="up"
+  />
+  <StatCard
+    title="Reviewed"
+    value={incidents.filter(i => i.status === 'Reviewed').length}
+    change="Reviewed incidents"
+    icon={Eye}
+    color="bg-violet-50 text-violet-600"
+    trend="down"
+  />
+  <StatCard
+    title="Evidence saved"
+    value={incidents.filter(i => i.evidence_saved).length}
+    change="Saved evidence"
+    icon={FileText}
+    color="bg-purple-50 text-purple-600"
+    trend="down"
+  />
+</div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -324,7 +327,11 @@ function Overview({ setPage }) {
         </div>
       </div>
 
-      <IncidentTable incidents={sampleIncidents.slice(0, 4)} compact onViewAll={() => setPage('Incidents')} />
+     <IncidentTable
+  incidents={incidents.slice(0, 4)}
+  compact
+  onViewAll={() => setPage('Incidents')}
+/>
     </div>
   )
 }
@@ -356,32 +363,54 @@ function IncidentTable({ incidents, compact = false, onViewAll }) {
               <th className="px-5 py-3 font-medium">Date</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
-            {incidents.map((incident) => (
-              <tr key={incident.id} className="hover:bg-gray-50/70">
-                <td className="max-w-xs px-5 py-4">
-                  <p className="font-medium text-gray-800">{incident.id}</p>
-                  <p className="mt-1 truncate text-xs text-gray-400">{incident.message}</p>
-                </td>
-                <td className="px-5 py-4 text-gray-600">{incident.category}</td>
-                <td className="px-5 py-4 text-gray-600">{incident.platform}</td>
-                <td className="px-5 py-4"><SeverityBadge severity={incident.severity} /></td>
-                <td className="px-5 py-4"><StatusBadge status={incident.status} /></td>
-                <td className="whitespace-nowrap px-5 py-4 text-xs text-gray-500">{incident.date}</td>
-              </tr>
-            ))}
-          </tbody>
+<tbody className="divide-y divide-gray-100">
+  {incidents.length === 0 ? (
+    <tr>
+      <td colSpan="6" className="px-5 py-12 text-center">
+        <Shield size={28} className="mx-auto mb-3 text-gray-300" />
+        <p className="font-medium text-gray-600">No incidents yet</p>
+        <p className="mt-1 text-xs text-gray-400">
+          Incidents detected by SafeHer will appear here.
+        </p>
+      </td>
+    </tr>
+  ) : (
+    incidents.map((incident) => (
+      <tr key={incident.id} className="hover:bg-gray-50/70">
+        <td className="max-w-xs px-5 py-4">
+          <p className="font-medium text-gray-800">
+            {incident.id.slice(0, 8).toUpperCase()}
+          </p>
+          <p className="mt-1 truncate text-xs text-gray-400">
+            Message content kept private
+          </p>
+        </td>
+        <td className="px-5 py-4 text-gray-600">{incident.category}</td>
+        <td className="px-5 py-4 text-gray-600">{incident.platform}</td>
+        <td className="px-5 py-4">
+          <SeverityBadge severity={incident.severity} />
+        </td>
+        <td className="px-5 py-4">
+          <StatusBadge status={incident.status} />
+        </td>
+        <td className="whitespace-nowrap px-5 py-4 text-xs text-gray-500">
+          {incident.date}
+        </td>
+      </tr>
+    ))
+  )}
+</tbody>
         </table>
       </div>
     </div>
   )
 }
 
-function IncidentsPage() {
+function IncidentsPage({ incidents }) {
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
 
-  const filtered = sampleIncidents.filter((incident) => {
+  const filtered = incidents.filter((incident) => {
     const matchesFilter = filter === 'All' || incident.severity === filter
     const matchesSearch = `${incident.id} ${incident.message} ${incident.category} ${incident.platform}`
       .toLowerCase()
@@ -408,7 +437,7 @@ function IncidentsPage() {
         </div>
         <div className="flex items-center gap-2">
           <Filter size={17} className="text-gray-400" />
-          {['All', 'High', 'Medium', 'Low'].map((item) => (
+         {['All', 'Critical', 'High', 'Medium', 'Low'].map((item) => (
             <button
               key={item}
               onClick={() => setFilter(item)}
@@ -425,7 +454,9 @@ function IncidentsPage() {
       </div>
 
       <IncidentTable incidents={filtered} />
-      <p className="text-xs text-gray-400">{filtered.length} sample incidents displayed.</p>
+      <p className="text-xs text-gray-400">
+  {filtered.length} incidents displayed.
+</p>
     </div>
   )
 }
@@ -541,18 +572,63 @@ function SettingsPage() {
   )
 }
 
+
 function Dashboard() {
-  const [page, setPage] = useState('Overview')
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [page, setPage] = useState('Overview');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [incidents, setIncidents] = useState([]);
+  const [incidentsLoading, setIncidentsLoading] = useState(true);
+  const [incidentsError, setIncidentsError] = useState("");
 
-  const pageContent = {
-    Overview: <Overview setPage={setPage} />,
-    Incidents: <IncidentsPage />,
-    Evidence: <EvidencePage />,
-    Analytics: <AnalyticsPage />,
-    Settings: <SettingsPage />,
-  }
+  useEffect(() => {
+    async function loadIncidents() {
+      setIncidentsLoading(true);
+      setIncidentsError("");
 
+      const { data, error } = await supabase
+        .from("incidents")
+        .select(
+          "id, platform, category, severity, status, source, evidence_saved, created_at"
+        )
+        .order("created_at", { ascending: false });
+        console.log("Supabase response:", { data, error });
+
+      if (error) {
+        console.error("Failed to load incidents:", error);
+        setIncidentsError(error.message);
+        setIncidentsLoading(false);
+        return;
+      }
+
+      const formattedIncidents = data.map((incident) => ({
+        ...incident,
+        severity:
+          incident.severity.charAt(0).toUpperCase() +
+          incident.severity.slice(1),
+        status:
+          incident.status === "active"
+            ? "New"
+            : incident.status.charAt(0).toUpperCase() +
+              incident.status.slice(1),
+        date: new Date(incident.created_at).toLocaleDateString(),
+        message: "Private message content is not synchronized.",
+      }));
+
+      setIncidents(formattedIncidents);
+      console.log("SafeHer incidents loaded:", formattedIncidents.length);
+      setIncidentsLoading(false);
+    }
+
+    loadIncidents();
+  }, []);
+
+const pageContent = {
+  Overview: <Overview setPage={setPage} incidents={incidents} />,
+  Incidents: <IncidentsPage incidents={incidents} />,
+  Evidence: <EvidencePage />,
+  Analytics: <AnalyticsPage />,
+  Settings: <SettingsPage />,
+}
   return (
     <div className="min-h-screen bg-[#f7f8f7]">
       <Sidebar
@@ -591,7 +667,19 @@ function Dashboard() {
         </header>
 
         <main className="mx-auto max-w-[1500px] p-5 sm:p-8">
-          {pageContent[page]}
+         {incidentsLoading && (
+  <p className="mb-4 text-sm text-gray-500">
+    Loading your incidents...
+  </p>
+)}
+
+{incidentsError && (
+  <p className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+    Could not load incidents: {incidentsError}
+  </p>
+)}
+
+{pageContent[page]}
         </main>
 
         <footer className="px-8 pb-7 text-center text-xs text-gray-400">

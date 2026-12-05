@@ -13,7 +13,13 @@
   "options_page": "options/options.html",
   "background": { "service_worker": "background.js", "type": "module" },
   "permissions": ["storage", "scripting", "activeTab"],
-  "host_permissions": ["https://generativelanguage.googleapis.com/*", "https://api.anthropic.com/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "host_permissions": [
+  "https://generativelanguage.googleapis.com/*",
+  "https://api.anthropic.com/*",
+  "https://tgrefecolikzcktlpmow.supabase.co/*",
+  "http://localhost/*",
+  "http://127.0.0.1/*"
+],
   "optional_host_permissions": [
     "https://web.whatsapp.com/*",
     "https://discord.com/*",

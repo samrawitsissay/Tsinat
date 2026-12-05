@@ -8,6 +8,7 @@ import { SITES } from "./lib/sites.js";
 
 const SCRIPT_ID = "safeher-auto";
 
+
 // ---------------------------------------------------------------------------
 // Analysis
 // ---------------------------------------------------------------------------
@@ -102,6 +103,39 @@ function setBadge(tabId, count, level) {
   chrome.action.setBadgeBackgroundColor({ tabId, color: level === "high" ? "#c62845" : "#c77700" });
 }
 
+async function syncIncident(msg, result, pageUrl) {
+  if (!pageUrl || !msg.text) return;
+
+  const site = SITES.find(s =>
+    s.origins.some(origin => {
+      const base = origin.replace(/\*.*$/, "").replace(/\/$/, "");
+      return pageUrl.startsWith(base);
+    })
+  );
+
+  const payload = {
+    platform: site?.name || new URL(pageUrl).hostname,
+    category: result.categories?.map(c => c.label).join(", ") || "Other",
+    severity: result.level === "high" ? "high" : "medium",
+    status: "active"
+  };
+
+  const response = await fetch(
+    "https://tgrefecolikzcktlpmow.supabase.co/functions/v1/safeher-report",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Incident sync failed: ${response.status}`);
+  }
+
+  console.log("[SafeHer] Incident synced to dashboard.");
+}
+
 // ---------------------------------------------------------------------------
 // Messages from popup, options page and content scripts
 // ---------------------------------------------------------------------------
@@ -109,7 +143,18 @@ function setBadge(tabId, count, level) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   console.log("[SafeHer] Message received:", msg?.type, msg);
   const handlers = {
-    "safeher:analyze": () => analyze(msg),
+"safeher:analyze": async () => {
+  const result = await analyze(msg);
+
+  if (msg.source === "auto" && result?.level !== "none" && !result?.error) {
+    syncIncident(msg, result, sender.tab?.url)
+      .catch(error =>
+        console.error("[SafeHer] Incident sync failed:", error.message)
+      );
+  }
+
+  return result;
+},
     "safeher:setSite": () => setSiteEnabled(msg.siteId, msg.enabled, msg.tabId).then(() => ({ ok: true })),
     "safeher:badge": () => { if (sender.tab) setBadge(sender.tab.id, msg.count, msg.level); return { ok: true }; },
     "safeher:saveEvidence": () => addEvidence(msg.item).then((count) => ({ ok: true, count })),
